@@ -1,0 +1,28 @@
+# Secrets & local config (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Data / models / local volumes
+data/raw/
+models/*.pt
+models/*.pth
+models/*.onnx
+
+# Node / Frontend (for later)
+node_modules/
+dist/
+
+# macOS / IDEs
+.DS_Store
+.vscode/
+.idea/
