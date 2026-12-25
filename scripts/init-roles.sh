@@ -52,6 +52,25 @@ GRANT USAGE ON SCHEMA public TO
     migration_owner, analyst_reader, commander_reader, ingestion_writer, checkpoint_writer;
 GRANT CREATE ON SCHEMA public TO migration_owner;
 
+-- Large objects would let a read-only role write data: revoke the whole family.
+-- Revokes on pg_catalog are local-superuser hardening; they may not apply on
+-- managed Postgres (Neon) without superuser rights.
+-- The revoke covers only this database and only runs on an empty volume.
+-- (TEMPORARY on this database is already revoked by REVOKE ALL ON DATABASE above.)
+DO $$
+DECLARE
+    fn regprocedure;
+BEGIN
+    FOR fn IN
+        SELECT oid::regprocedure FROM pg_proc
+        WHERE pronamespace = 'pg_catalog'::regnamespace
+          AND (proname LIKE 'lo\_%' OR proname IN ('loread', 'lowrite'))
+    LOOP
+        EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', fn);
+    END LOOP;
+END
+$$;
+
 COMMIT;
 SQL
 )

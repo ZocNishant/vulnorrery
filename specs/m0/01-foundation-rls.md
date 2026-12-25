@@ -39,6 +39,28 @@ Boot a reproducible PostgreSQL 16 + `pgvector` environment via OrbStack Docker C
    - Context manager for `checkpoint_writer` that opens an explicit transaction and runs `SELECT set_config('app.session_id', :sid, true)` (parameterized, transaction-local).
    - Never use `SET LOCAL app.current_role`.
 
+## Decisions, Limits & Deferrals
+
+**User-approved additions (ST2):**
+- `ingestion_writer` gets SELECT/INSERT/UPDATE policies on `asset_vulnerabilities` and `document_chunks`.
+- `document_chunks.clearance_level` has the same CHECK as `asset_vulnerabilities`.
+- The quarantine table and its grants are deferred.
+- No runtime grants on `demo_sessions` or `conversation_threads` until M0.2.
+- EXECUTE on the large-object functions (`lo_*`, `loread`, `lowrite`) is revoked from PUBLIC. This is local-superuser hardening. Without superuser rights the revoke has no effect, so readers could write large objects there, and `init-roles.sh` as written needs a superuser. This is expected behaviour, not tested on Neon; include it in the M4 reassessment.
+
+**Accepted residual:** any login role can change its own password and store ordinary settings on itself, and Postgres cannot revoke this. An attacker able to run arbitrary SQL as a role could therefore set a known password and log in directly, bypassing application controls. Loopback-only publishing limits the direct login locally. Changing the password also locks the application out until an administrator resets it. Reassess both before the M4 Neon deployment. Role-level timeouts are defaults, not security boundaries.
+
+**Limit:** transaction-local `app.session_id` protects against pooling mistakes, not against arbitrary SQL as `checkpoint_writer`, which can choose any session ID.
+
+**For ST3:**
+- Set `app.session_id` to `''` explicitly on connect and on check-in, and commit. Do not use `RESET`: it restores the connection default, which could be a superuser-stored value.
+- Test with such a stored default present and no startup parameter.
+- Do not rely on session-level cleanup behind a transaction-mode pooler.
+
+**For M0.2:** `conversation_threads` must agree with `demo_sessions` on user and role before any runtime grant.
+
+**Deferred:** image digest pinning, password strength, timeouts, connection limits.
+
 ## Acceptance Criteria (Must All Pass)
 - [ ] `docker compose up -d` starts healthy Postgres 16 + `pgvector` on OrbStack.
 - [ ] `uv run alembic upgrade head` applies cleanly as `migration_owner`.
