@@ -7,7 +7,17 @@ authors = [
     { name = "Zoc Nishant", email = "54170969+ZocNishant@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.168.4",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.11",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn[standard]>=0.58.0",
+]
 
 [project.scripts]
 vulnorrery = "vulnorrery:main"
@@ -15,3 +25,15 @@ vulnorrery = "vulnorrery:main"
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"

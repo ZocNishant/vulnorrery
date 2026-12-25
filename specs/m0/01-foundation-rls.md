@@ -5,11 +5,13 @@ Boot a reproducible PostgreSQL 16 + `pgvector` environment via OrbStack Docker C
 
 ## Scope (Strictly Bounded)
 1. **Dependencies (`pyproject.toml` + `uv.lock`):**
-   - Runtime: `fastapi`, `uvicorn[standard]`, `sqlalchemy[asyncio]`, `asyncpg`, `psycopg[binary]`, `alembic`, `pgvector`, `pydantic`, `pydantic-settings`, `orjson`.
+   - Runtime: `fastapi`, `uvicorn[standard]`, `sqlalchemy[asyncio]`, `asyncpg`, `psycopg[binary]`, `alembic`, `pgvector`, `pydantic`, `pydantic-settings`.
+   - `orjson` removed (approved 2026-12-25): 3.13.0 has 4 unpatched advisories (CVE-2026-111182, -111186, -111189, -120506). Use stdlib `json` and `pydantic_core`; reconsider only once a fixed release exists.
    - Dev: `pytest`, `pytest-asyncio`, `ruff`, `pip-audit`.
    - Do NOT install LangGraph, Neo4j, or ML packages in this ticket (keep M0.1 lean).
-2. **Infrastructure (`docker-compose.yml` + `.env.example` + `scripts/init-roles.sql`):**
+2. **Infrastructure (`docker-compose.yml` + `.env.example` + `scripts/init-roles.sh`):**
    - `pgvector/pgvector:pg16` container with healthcheck and conservative memory cap (`1g`).
+   - `init-roles.sh` replaces the original `init-roles.sql` (approved 2026-12-24): the Postgres entrypoint does not interpolate env vars into `.sql` files.
    - Provision 5 Postgres roles with distinct passwords from env vars:
      - `migration_owner` (owns tables, runs Alembic)
      - `analyst_reader` (SELECT only on allowed tables/views, no SUPERUSER, no BYPASSRLS)

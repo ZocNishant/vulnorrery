@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Runs once, on an empty data volume, from /docker-entrypoint-initdb.d/.
+# The body is a subshell so that, if the entrypoint sources this file instead of
+# executing it, the shell options below do not leak into the entrypoint.
+(
+    set -euo pipefail
+
+    : "${MIGRATION_OWNER_PASSWORD:?must be set}"
+    : "${ANALYST_READER_PASSWORD:?must be set}"
+    : "${COMMANDER_READER_PASSWORD:?must be set}"
+    : "${INGESTION_WRITER_PASSWORD:?must be set}"
+    : "${CHECKPOINT_WRITER_PASSWORD:?must be set}"
+
+    superuser="${POSTGRES_USER:-postgres}"
+
+    # Passwords are read with \getenv (never passed as arguments) and quoted by
+    # psql through :'var'. The heredoc is quoted: the shell expands nothing in it.
+    psql -v ON_ERROR_STOP=1 --no-psqlrc \
+        --username "$superuser" --dbname "${POSTGRES_DB:-$superuser}" <<'SQL'
+\getenv migration_owner_password MIGRATION_OWNER_PASSWORD
+\getenv analyst_reader_password ANALYST_READER_PASSWORD
+\getenv commander_reader_password COMMANDER_READER_PASSWORD
+\getenv ingestion_writer_password INGESTION_WRITER_PASSWORD
+\getenv checkpoint_writer_password CHECKPOINT_WRITER_PASSWORD
+
+-- Keep a failing CREATE ROLE from logging its PASSWORD literal.
+SET log_min_error_statement = panic;
+
+BEGIN;
+
+CREATE ROLE migration_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+    NOBYPASSRLS PASSWORD :'migration_owner_password';
+CREATE ROLE analyst_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+    NOBYPASSRLS PASSWORD :'analyst_reader_password';
+CREATE ROLE commander_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+    NOBYPASSRLS PASSWORD :'commander_reader_password';
+CREATE ROLE ingestion_writer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+    NOBYPASSRLS PASSWORD :'ingestion_writer_password';
+CREATE ROLE checkpoint_writer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+    NOBYPASSRLS PASSWORD :'checkpoint_writer_password';
+
+-- Created by the superuser because migration_owner cannot create it.
+CREATE EXTENSION vector;
+
+REVOKE ALL ON DATABASE :"DBNAME" FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;
+
+GRANT CONNECT ON DATABASE :"DBNAME" TO
+    migration_owner, analyst_reader, commander_reader, ingestion_writer, checkpoint_writer;
+GRANT USAGE ON SCHEMA public TO
+    migration_owner, analyst_reader, commander_reader, ingestion_writer, checkpoint_writer;
+GRANT CREATE ON SCHEMA public TO migration_owner;
+
+COMMIT;
+SQL
+)

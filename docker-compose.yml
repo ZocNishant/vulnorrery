@@ -1,0 +1,38 @@
+name: vulnorrery
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vulnorrery}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      MIGRATION_OWNER_PASSWORD: ${MIGRATION_OWNER_PASSWORD:?set MIGRATION_OWNER_PASSWORD in .env}
+      ANALYST_READER_PASSWORD: ${ANALYST_READER_PASSWORD:?set ANALYST_READER_PASSWORD in .env}
+      COMMANDER_READER_PASSWORD: ${COMMANDER_READER_PASSWORD:?set COMMANDER_READER_PASSWORD in .env}
+      INGESTION_WRITER_PASSWORD: ${INGESTION_WRITER_PASSWORD:?set INGESTION_WRITER_PASSWORD in .env}
+      CHECKPOINT_WRITER_PASSWORD: ${CHECKPOINT_WRITER_PASSWORD:?set CHECKPOINT_WRITER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-roles.sh:/docker-entrypoint-initdb.d/init-roles.sh:ro
+    mem_limit: 1g
+    healthcheck:
+      # Healthy only if first-boot init completed: a failed init is skipped on the next
+      # start. Query over TCP because the temporary init-phase server listens only on
+      # the unix socket. The image trusts loopback connections, so no password is used.
+      test:
+        - CMD-SHELL
+        - >-
+          test "$$(psql -h 127.0.0.1 -p 5432 -U postgres -d "$$POSTGRES_DB" -w -X -tAc
+          "SELECT (SELECT count(*) FROM pg_roles WHERE rolname IN
+          ('migration_owner', 'analyst_reader', 'commander_reader',
+          'ingestion_writer', 'checkpoint_writer')) = 5
+          AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')")" = t
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  pgdata:
