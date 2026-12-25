@@ -6,6 +6,7 @@ Boot a reproducible PostgreSQL 16 + `pgvector` environment via OrbStack Docker C
 ## Scope (Strictly Bounded)
 1. **Dependencies (`pyproject.toml` + `uv.lock`):**
    - Runtime: `fastapi`, `uvicorn[standard]`, `sqlalchemy[asyncio]`, `asyncpg`, `psycopg[binary]`, `alembic`, `pgvector`, `pydantic`, `pydantic-settings`.
+   - `python-dotenv` added 2026-12-25 as a direct dependency (it was already locked through `pydantic-settings`): `core/config.py` calls it to read `.env` without `${...}` interpolation.
    - `orjson` removed (approved 2026-12-25): 3.13.0 has 4 unpatched advisories (CVE-2026-111182, -111186, -111189, -120506). Use stdlib `json` and `pydantic_core`; reconsider only once a fixed release exists.
    - Dev: `pytest`, `pytest-asyncio`, `ruff`, `pip-audit`.
    - Do NOT install LangGraph, Neo4j, or ML packages in this ticket (keep M0.1 lean).

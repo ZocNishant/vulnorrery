@@ -4,12 +4,33 @@
 # executing it, the shell options below do not leak into the entrypoint.
 (
     set -euo pipefail
+    set +x # a trace would print the passwords
 
+    : "${POSTGRES_PASSWORD:?must be set}"
     : "${MIGRATION_OWNER_PASSWORD:?must be set}"
     : "${ANALYST_READER_PASSWORD:?must be set}"
     : "${COMMANDER_READER_PASSWORD:?must be set}"
     : "${INGESTION_WRITER_PASSWORD:?must be set}"
     : "${CHECKPOINT_WRITER_PASSWORD:?must be set}"
+
+    # A shared password would let one login open another. Report every pair, by name
+    # only. The quoted right-hand side is compared literally, not as a pattern.
+    seen=()
+    duplicates=0
+    for name in POSTGRES_PASSWORD MIGRATION_OWNER_PASSWORD ANALYST_READER_PASSWORD \
+        COMMANDER_READER_PASSWORD INGESTION_WRITER_PASSWORD CHECKPOINT_WRITER_PASSWORD; do
+        # The ${seen[@]+...} form lets bash 3.2 expand an empty array under set -u.
+        for other in ${seen[@]+"${seen[@]}"}; do
+            if [[ "${!name}" == "${!other}" ]]; then
+                echo "init-roles.sh: duplicate password in $other and $name" >&2
+                duplicates=1
+            fi
+        done
+        seen+=("$name")
+    done
+    if ((duplicates)); then
+        exit 1
+    fi
 
     superuser="${POSTGRES_USER:-postgres}"
 

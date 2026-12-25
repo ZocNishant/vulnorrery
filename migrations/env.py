@@ -6,12 +6,14 @@ from pathlib import Path
 from alembic import context
 from alembic.util import CommandError
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import URL
 
+from vulnorrery.core.config import LiteralEnvSettings
 
-class MigrationSettings(BaseSettings):
+
+class MigrationSettings(LiteralEnvSettings):
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parents[1] / ".env",
         extra="ignore",  # the other passwords are not loaded

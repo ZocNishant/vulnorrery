@@ -16,9 +16,9 @@ import psycopg
 import pytest
 from alembic.script import ScriptDirectory
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 
-from vulnorrery.core.config import RuntimeDatabaseSettings
+from vulnorrery.core.config import LiteralEnvSettings, RuntimeDatabaseSettings
 
 ROLES = (
     "migration_owner",
@@ -71,7 +71,7 @@ SEEDED_CHUNK_ROWS = tuple(
 )
 
 
-class DatabaseSettings(BaseSettings):
+class DatabaseSettings(LiteralEnvSettings):
     model_config = SettingsConfigDict(
         env_file=Path(__file__).parents[1] / ".env",
         extra="ignore",
@@ -288,7 +288,13 @@ def disposable(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Disposable]
     environment = HiddenEnvironment(
         {name: os.environ[name] for name in HOST_VARIABLES if name in os.environ}
     )
-    environment.update({name: secrets.token_urlsafe(24) for name in PASSWORD_VARIABLES})
+    # The literal ${UNDEFINED} fails the run if anything on the way expands it.
+    environment.update(
+        {
+            name: secrets.token_urlsafe(24) + "${UNDEFINED}"
+            for name in PASSWORD_VARIABLES
+        }
+    )
     environment.update(
         POSTGRES_HOST="127.0.0.1",
         POSTGRES_PORT=str(free_loopback_port()),
