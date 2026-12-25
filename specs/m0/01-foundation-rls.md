@@ -54,12 +54,14 @@ Boot a reproducible PostgreSQL 16 + `pgvector` environment via OrbStack Docker C
 
 **For ST3:**
 - Set `app.session_id` to `''` explicitly on connect and on check-in, and commit. Do not use `RESET`: it restores the connection default, which could be a superuser-stored value.
-- Test with such a stored default present and no startup parameter.
+- Test with such a stored default present and no startup parameter. Pytest covers this with an injected connection default; the real superuser-stored default (`ALTER ROLE ... SET`) is checked live in a throwaway Compose project, because it needs the superuser and commits a role change.
+  - Steps: start a separate project (own name, port and dummy passwords) and run `alembic upgrade head`; commit a stub row as session A; as superuser run `ALTER ROLE checkpoint_writer SET app.session_id = '<A>'`; read the stub over a plain `checkpoint_writer` connection, then through `Database(pool_size=1, max_overflow=0)`; remove the project with `down -v`.
+  - Result (2026-12-25, Docker Desktop): the plain connection saw A's row. `Database` saw no rows when unscoped (fresh, reused, after an exception) or scoped to B, and saw A's row only when scoped to A.
 - Do not rely on session-level cleanup behind a transaction-mode pooler.
 
 **For M0.2:** `conversation_threads` must agree with `demo_sessions` on user and role before any runtime grant.
 
-**Deferred:** image digest pinning, password strength, timeouts, connection limits.
+**Deferred:** image digest pinning, password strength, timeouts, connection limits, and stale pooled connections after a database restart (`pool_pre_ping` is off). Before the M4 Neon deployment, also require TLS for runtime connections: asyncpg's default `sslmode=prefer` can fall back to plaintext.
 
 ## Acceptance Criteria (Must All Pass)
 - [ ] `docker compose up -d` starts healthy Postgres 16 + `pgvector` on OrbStack.
