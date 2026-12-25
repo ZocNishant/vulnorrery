@@ -64,10 +64,10 @@ Boot a reproducible PostgreSQL 16 + `pgvector` environment via OrbStack Docker C
 **Deferred:** image digest pinning, password strength, timeouts, connection limits, and stale pooled connections after a database restart (`pool_pre_ping` is off). Before the M4 Neon deployment, also require TLS for runtime connections: asyncpg's default `sslmode=prefer` can fall back to plaintext.
 
 ## Acceptance Criteria (Must All Pass)
-- [ ] `docker compose up -d` starts healthy Postgres 16 + `pgvector` on OrbStack.
-- [ ] `uv run alembic upgrade head` applies cleanly as `migration_owner`.
-- [ ] **Test 1 (Role Isolation):** `analyst_reader` sees `public` + `tier1_analyst` rows and 0 `tier3_commander` rows across both tables AND `v_open_findings` (`security_invoker`).
-- [ ] **Test 2 (Commander Access):** `commander_reader` sees all 3 clearance tiers.
-- [ ] **Test 3 (Write Blocking):** `analyst_reader` and `commander_reader` receive `InsufficientPrivilegeError` on `INSERT`, `UPDATE`, `DELETE`, and `SET ROLE`.
-- [ ] **Test 4 (Concurrent Pool Isolation):** 20 concurrent async tasks running interleaved `analyst_reader`, `commander_reader`, and `checkpoint_writer` sessions (with different `session_id`s via `set_config(..., true)`) observe **zero cross-session or cross-tier leaks**.
-- [ ] `uv run ruff check .` and `uv run pytest` exit 0.
+- [x] `docker compose up -d` starts healthy Postgres 16 + `pgvector` on Docker Desktop. (Reworded from OrbStack, approved 2026-12-25; OrbStack is untested.)
+- [x] `uv run alembic upgrade head` applies cleanly as `migration_owner`.
+- [x] **Test 1 (Role Isolation):** `analyst_reader` sees `public` + `tier1_analyst` rows and 0 `tier3_commander` rows across both tables AND `v_open_findings` (`security_invoker`).
+- [x] **Test 2 (Commander Access):** `commander_reader` sees all 3 clearance tiers.
+- [x] **Test 3 (Write Blocking):** `analyst_reader` and `commander_reader` receive `InsufficientPrivilegeError` on `INSERT`, `UPDATE`, `DELETE`, and `SET ROLE`.
+- [x] **Test 4 (Concurrent Pool Isolation):** 20 concurrent async tasks running interleaved `analyst_reader`, `commander_reader`, and `checkpoint_writer` sessions (with different `session_id`s via `set_config(..., true)`) observe **zero cross-session or cross-tier leaks**.
+- [x] `uv run ruff check .` and `uv run pytest` exit 0.
