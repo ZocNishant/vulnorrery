@@ -1,8 +1,12 @@
 """Database settings and connection helper shared by the test modules."""
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import psycopg
+import pytest
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +17,11 @@ ROLES = (
     "ingestion_writer",
     "checkpoint_writer",
 )
+ROOT = Path(__file__).parents[1]
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
+# libpq variables that can send the connection elsewhere, whatever the host says.
+REDIRECTING_VARIABLES = ("PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE")
+ALEMBIC = (sys.executable, "-m", "alembic")
 
 
 class DatabaseSettings(BaseSettings):
@@ -55,3 +64,34 @@ def connect(
         )
     except psycopg.OperationalError as error:
         raise psycopg.OperationalError(str(error)) from None
+
+
+def upgrade_to_head(settings: DatabaseSettings) -> None:
+    """Run `alembic upgrade head`, but only against a database on this machine.
+
+    Alembic runs in a subprocess: an in-process connection failure would make pytest
+    print psycopg's conninfo, password included.
+    """
+    refusal = "refusing to migrate"
+    if settings.postgres_host not in LOOPBACK_HOSTS:
+        pytest.fail(f"{refusal}: POSTGRES_HOST={settings.postgres_host!r} is remote")
+    for variable in REDIRECTING_VARIABLES:
+        if os.environ.get(variable):
+            pytest.fail(f"{refusal}: {variable} is set")
+    result = subprocess.run(
+        [*ALEMBIC, "upgrade", "head"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if result.returncode != 0:
+        pytest.fail(f"alembic upgrade head failed:\n{result.stdout}{result.stderr}")
+
+
+@pytest.fixture(scope="session")
+def migrated() -> DatabaseSettings:
+    settings = DatabaseSettings()
+    upgrade_to_head(settings)
+    return settings

@@ -8,7 +8,6 @@ import os
 import shutil
 import socket
 import subprocess
-import sys
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,14 +15,15 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from conftest import ROLES, DatabaseSettings, connect
+from conftest import (
+    ALEMBIC,
+    ROLES,
+    ROOT,
+    DatabaseSettings,
+    connect,
+    upgrade_to_head,
+)
 from psycopg import errors, sql
-
-ROOT = Path(__file__).parents[2]
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost")
-# libpq variables that can send the connection elsewhere, whatever the host says.
-REDIRECTING_VARIABLES = ("PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE")
-ALEMBIC = (sys.executable, "-m", "alembic")
 
 TABLES_WITH_RLS = (
     "asset_vulnerabilities",
@@ -199,37 +199,6 @@ INSERT_CHECKPOINT = (
 SET_SESSION = "SELECT set_config('app.session_id', %s, true)"
 RLS_DENIED = "row-level security policy"
 GRANT_DENIED = "permission denied"
-
-
-def upgrade_to_head(settings: DatabaseSettings) -> None:
-    """Run `alembic upgrade head`, but only against a database on this machine.
-
-    Alembic runs in a subprocess: an in-process connection failure would make pytest
-    print psycopg's conninfo, password included.
-    """
-    refusal = "refusing to migrate"
-    if settings.postgres_host not in LOOPBACK_HOSTS:
-        pytest.fail(f"{refusal}: POSTGRES_HOST={settings.postgres_host!r} is remote")
-    for variable in REDIRECTING_VARIABLES:
-        if os.environ.get(variable):
-            pytest.fail(f"{refusal}: {variable} is set")
-    result = subprocess.run(
-        [*ALEMBIC, "upgrade", "head"],
-        cwd=ROOT,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    if result.returncode != 0:
-        pytest.fail(f"alembic upgrade head failed:\n{result.stdout}{result.stderr}")
-
-
-@pytest.fixture(scope="module")
-def migrated() -> DatabaseSettings:
-    settings = DatabaseSettings()
-    upgrade_to_head(settings)
-    return settings
 
 
 @pytest.fixture
