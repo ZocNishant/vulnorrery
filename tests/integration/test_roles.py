@@ -1,4 +1,4 @@
-"""Role bootstrap checks (M0.1 ST1) against the real Compose database.
+"""Role bootstrap and hardening checks (M0.1) against the real Compose database.
 
 These tests never skip: missing configuration or an unreachable database is a failure.
 """
@@ -12,17 +12,10 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from conftest import ROLES, DatabaseSettings, connect
 from psycopg import errors, sql
 from pydantic import SecretStr, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROLES = (
-    "migration_owner",
-    "analyst_reader",
-    "commander_reader",
-    "ingestion_writer",
-    "checkpoint_writer",
-)
 # (reader, role it must not be able to assume)
 FORBIDDEN_SET_ROLE = (
     ("analyst_reader", "migration_owner"),
@@ -77,51 +70,9 @@ STORE_SESSION_ID_ATTEMPTS = {
 }
 
 
-class DatabaseSettings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=Path(__file__).parents[2] / ".env",
-        extra="ignore",
-        hide_input_in_errors=True,  # a missing variable must not print the others
-    )
-
-    postgres_host: str = "127.0.0.1"
-    postgres_port: int = 5432
-    postgres_db: str = "vulnorrery"
-    migration_owner_password: SecretStr
-    analyst_reader_password: SecretStr
-    commander_reader_password: SecretStr
-    ingestion_writer_password: SecretStr
-    checkpoint_writer_password: SecretStr
-
-    def password_for(self, role: str) -> SecretStr:
-        return getattr(self, f"{role}_password")
-
-
 @pytest.fixture(scope="module")
 def settings() -> DatabaseSettings:
     return DatabaseSettings()
-
-
-def connect(
-    settings: DatabaseSettings, role: str, password: SecretStr | None = None
-) -> psycopg.Connection:
-    """Connect as role without letting a failure traceback print the password.
-
-    Pytest prints each frame's arguments: the password stays a SecretStr here, and
-    psycopg's frames, which hold the conninfo, are dropped from the error.
-    """
-    secret = settings.password_for(role) if password is None else password
-    try:
-        return psycopg.connect(
-            host=settings.postgres_host,
-            port=settings.postgres_port,
-            dbname=settings.postgres_db,
-            user=role,
-            password=secret.get_secret_value(),
-            connect_timeout=5,
-        )
-    except psycopg.OperationalError as error:
-        raise psycopg.OperationalError(str(error)) from None
 
 
 @pytest.fixture
@@ -358,7 +309,7 @@ def test_settings_error_does_not_print_passwords(
 
 # Run by the test below in its own pytest process, against a port nothing serves.
 CONNECT_FAILURES = """
-from test_roles import DatabaseSettings, connect
+from conftest import DatabaseSettings, connect
 
 
 def test_default_password():
@@ -387,7 +338,7 @@ def test_connect_failure_traceback_does_not_print_passwords(tmp_path: Path) -> N
             "PATH": os.environ.get("PATH", ""),
             "POSTGRES_HOST": "127.0.0.1",
             "POSTGRES_PORT": str(closed_port),
-            "PYTHONPATH": str(Path(__file__).parent),
+            "PYTHONPATH": str(Path(__file__).parents[1]),  # where conftest.py is
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTEST_ADDOPTS": "",
         },
